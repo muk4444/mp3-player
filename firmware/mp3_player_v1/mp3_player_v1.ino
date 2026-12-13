@@ -462,17 +462,38 @@ static void drawHeader(const String& title) {
   canvas->drawFastHLine(0, HEADER_H - 1, W, COL_PANEL);
 }
 
+// Sichtbarer Listenbereich unter der Kopfzeile
+const int LIST_TOP = HEADER_H + 2;
+const int LIST_BOTTOM = 2;   // Abstand zum unteren Rand
+
+// Erste sichtbare Zeile (als Kommazahl) fuer eine Auswahl-Position.
+// Die Auswahl bleibt in der Mitte, aber am Anfang und Ende der Liste wird
+// nicht weitergerollt: der erste Eintrag sitzt dann oben am Rand, der letzte
+// unten am Rand, und der Auswahlbalken wandert dorthin.
+static float listOffset(float selPos, int n) {
+  float rows = (float)(H - LIST_BOTTOM - LIST_TOP) / ROW_H;   // passende Zeilen (z.B. 4,2)
+  float maxOff = n - rows;
+  if (maxOff <= 0) return 0;
+  float off = selPos - (rows - 1) / 2;
+  if (off < 0) off = 0;
+  if (off > maxOff) off = maxOff;
+  return off;
+}
+
 static bool renderList(View& v) {
   bool animating = false;
   canvas->fillScreen(COL_BG);
-  int cy = HEADER_H + (H - HEADER_H) / 2;
-  canvas->fillRoundRect(6, cy - ROW_H / 2, W - 18, ROW_H, 9, COL_HL);
 
   int n = v.items.size();
+  float off = listOffset(v.scroll, n);
+  // Auswahlbalken: folgt v.scroll (weich), am Listenende bis an den Rand
+  int barY = LIST_TOP + (int)lroundf((v.scroll - off) * ROW_H);
+  if (n > 0) canvas->fillRoundRect(6, barY, W - 18, ROW_H, 9, COL_HL);
+
   for (int i = 0; i < n; i++) {
-    float yf = cy + (i - v.scroll) * ROW_H;
+    float yf = LIST_TOP + (i - off) * ROW_H + ROW_H / 2;   // Zeilenmitte
     if (yf < HEADER_H - ROW_H || yf > H + ROW_H / 2) continue;
-    int y = (int)yf;
+    int y = (int)lroundf(yf);
     bool sel = i == v.sel;
     uint16_t bg = sel ? COL_HL : COL_BG;
     RowInfo r = rowInfo(v, v.items[i]);
@@ -1001,16 +1022,19 @@ void loop() {
 
   View& v = top();
   bool anim = needsAnimation;
-  if (v.type == VT_LIST) {
-    float diff = v.sel - v.scroll;
-    if (fabs(diff) > 0.01f) {
-      v.scroll += diff * 0.35f;          // weiches Nachgleiten
-      if (fabs(v.sel - v.scroll) < 0.01f) v.scroll = v.sel;
-      anim = true;
-    }
-  } else if (now - lastRender > 250) anim = true;   // Zeit im Player aktualisieren
+  bool sliding = v.type == VT_LIST && v.scroll != (float)v.sel;
+  if (sliding) anim = true;   // so lange neu zeichnen, bis die Liste eingerastet ist
+  else if (v.type == VT_PLAYER && now - lastRender > 250) anim = true;   // Zeit im Player aktualisieren
   if (now < volUntil || now < toastUntil || (toastUntil && now - toastUntil < 100) || (volUntil && now - volUntil < 100)) anim = true;
 
-  if ((dirty || anim) && now - lastRender >= 30) render();
-  else delay(2);
+  if ((dirty || anim) && now - lastRender >= 30) {
+    // Weiches Nachgleiten: ein Schritt pro gezeichnetem Bild (nicht pro
+    // Schleifendurchlauf). Vorher lief das Gleiten zwischen zwei Bildern zu
+    // Ende, das letzte Bild blieb dann zwischen zwei Eintraegen stehen.
+    if (sliding) {
+      v.scroll += (v.sel - v.scroll) * 0.45f;
+      if (fabs(v.sel - v.scroll) < 0.03f) v.scroll = v.sel;   // genau einrasten
+    }
+    render();
+  } else delay(2);
 }
