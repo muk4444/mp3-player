@@ -21,6 +21,7 @@
 #include "buttons.h"
 #include "library.h"
 #include "player.h"
+#include "netz.h"
 
 #define FW_VERSION "1.0"
 
@@ -40,7 +41,7 @@ const int ROW_H = 36;
 // =====================================================================
 enum ItemKind : uint8_t { K_MENU, K_GROUP, K_ARTIST, K_ARTIST_ALL, K_TRACK, K_PLAYLIST, K_RESUME, K_SHUFFLE_ALL, K_SETTING, K_TEXT };
 enum MenuId : uint8_t { M_NOW, M_ALBUMS, M_ARTISTS, M_PLAYLISTS, M_FAVORITES, M_BOOKS, M_PODCASTS, M_ALL, M_RANDOM, M_SETTINGS };
-enum SettingId : uint8_t { S_SHUFFLE, S_REPEAT, S_BRIGHT, S_SLEEP, S_RESCAN, S_HELP, S_INFO };
+enum SettingId : uint8_t { S_SHUFFLE, S_REPEAT, S_BRIGHT, S_SLEEP, S_WIFI, S_WIFI_SETUP, S_RESCAN, S_HELP, S_INFO };
 enum ViewType : uint8_t { VT_LIST, VT_PLAYER };
 
 struct Item {
@@ -226,7 +227,7 @@ static void openPlaylists() {
 
 static void openSettings() {
   View& v = pushList("Einstellungen");
-  const uint8_t s[] = {S_SHUFFLE, S_REPEAT, S_BRIGHT, S_SLEEP, S_RESCAN, S_HELP, S_INFO};
+  const uint8_t s[] = {S_SHUFFLE, S_REPEAT, S_BRIGHT, S_SLEEP, S_WIFI, S_WIFI_SETUP, S_RESCAN, S_HELP, S_INFO};
   for (uint8_t id : s) v.items.push_back({K_SETTING, id, 0});
 }
 
@@ -261,7 +262,17 @@ static void openInfo() {
     addText(v, "SD-Karte", b);
   } else addText(v, "SD-Karte", "nicht gefunden");
   addText(v, "DAC", Player::dacFound() ? "TLV320DAC3100 gefunden" : "nicht gefunden (I2C prüfen)");
+  addText(v, "WLAN", Netz::address().length() ? Netz::address() : Netz::statusText());
   addText(v, "Freier Speicher", String(ESP.getFreePsram() / 1024) + " KB PSRAM");
+}
+
+static void openWifiHelp() {
+  View& v = pushList("WLAN einrichten");
+  addText(v, "1. Am Handy", "WLAN \"MP3-Player\" wählen");
+  addText(v, "2. Anmeldeseite", "öffnet sich von selbst");
+  addText(v, "3. Heimnetz wählen", "und Passwort eingeben");
+  addText(v, "4. Danach im Browser", "http://mp3-player.local");
+  addText(v, "Kein Fenster?", "Im Browser 192.168.4.1 öffnen");
 }
 
 void openPlayer() {
@@ -378,6 +389,17 @@ static RowInfo rowInfo(const View& v, const Item& it) {
         }
         case S_BRIGHT: r.label = "Helligkeit"; r.sub = String((brightIdx + 1) * 25) + " %"; r.icon = IC_SUN; r.tile = RGB(225, 155, 45); break;
         case S_SLEEP:  r.label = "Bildschirm aus nach"; r.sub = SLEEP_TXT[sleepIdx]; r.icon = IC_MOON; r.tile = RGB(95, 95, 160); break;
+        case S_WIFI:
+          r.label = "WLAN";
+          r.sub = Netz::enabled() ? Netz::statusText() : String("Aus");
+          if (Netz::enabled() && Netz::address().length()) r.sub = "An  " + Netz::address().substring(7) + "  (mp3-player.local)";
+          r.icon = IC_WIFI; r.tile = RGB(80, 135, 230);
+          break;
+        case S_WIFI_SETUP:
+          r.label = "WLAN einrichten";
+          r.sub = Netz::inSetup() ? "Läuft: am Handy \"MP3-Player\" wählen" : Netz::configured() ? "Anderes Heimnetz wählen" : "Heimnetz über das Handy eingeben";
+          r.icon = IC_WIFI; r.tile = RGB(50, 175, 165); r.chevron = true;
+          break;
         case S_RESCAN: r.label = "Bibliothek neu einlesen"; r.sub = "Nach Änderungen auf der Karte"; r.icon = IC_REFRESH; r.tile = RGB(50, 175, 165); break;
         case S_HELP:   r.label = "Tastenbelegung"; r.icon = IC_KEYS; r.tile = RGB(150, 95, 220); r.chevron = true; break;
         case S_INFO:   r.label = "Info"; r.icon = IC_INFO; r.tile = RGB(95, 95, 110); r.chevron = true; break;
@@ -731,6 +753,14 @@ static void selectItem() {
           sleepIdx = (sleepIdx + 1) % 4;
           uiPrefs.putUChar("sleep", sleepIdx);
           break;
+        case S_WIFI:
+          Netz::setEnabled(!Netz::enabled());
+          toast(Netz::enabled() ? "WLAN an" : "WLAN aus");
+          break;
+        case S_WIFI_SETUP:
+          Netz::startSetup();
+          openWifiHelp();
+          break;
         case S_RESCAN: rescan(); break;
         case S_HELP:   openHelp(); break;
         case S_INFO:   openInfo(); break;
@@ -909,8 +939,11 @@ void setup() {
 
   scanLibrary();
   Player::begin();
+  Netz::begin();
 
   openMain();
+  // Erster Start: Anleitung fuer die WLAN-Einrichtung zeigen (BOOT lang = zurueck)
+  if (Netz::enabled() && !Netz::configured()) openWifiHelp();
   lastInput = millis();
   render();
 }
@@ -918,6 +951,16 @@ void setup() {
 void loop() {
   uint32_t now = millis();
   bool input = false;
+
+  // WLAN: Auftraege des Webservers ausfuehren, Meldungen anzeigen, nach Uploads neu einlesen
+  Netz::loop();
+  String netMsg;
+  if (Netz::takeMessage(netMsg)) toast(netMsg);
+  if (Netz::rescanDue() && (!Player::active() || Player::paused()) && now - lastInput > 3000) {
+    Netz::rescanDone();
+    rescan();
+    now = millis();
+  }
 
   ButtonEvent e;
   while (buttonsPoll(e)) {

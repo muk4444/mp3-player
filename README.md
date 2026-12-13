@@ -33,3 +33,11 @@ Selbstbau-MP3-Player auf Basis des Waveshare ESP32-S3-LCD-1.47B.
 
 Arduino IDE: Board „Waveshare ESP32-S3-LCD-1.47" bzw. „ESP32S3 Dev Module", esp32-Core 3.3.12,
 USB CDC On Boot: Enabled, PSRAM: OPI. Bibliotheken: Adafruit ST7735 and ST7789 Library, Adafruit GFX.
+
+## WLAN: Musik über den Browser hochladen
+
+- **Erster Start:** Der Player öffnet das WLAN „MP3-Player“. Am Handy damit verbinden, die Anmeldeseite öffnet sich von selbst (sonst im Browser `192.168.4.1` aufrufen). Heimnetz wählen, Passwort eingeben, fertig. Nur 2,4-GHz-WLANs.
+- **Danach:** Im Heimnetz im Browser `http://mp3-player.local` (oder die IP aus Einstellungen → WLAN) öffnen. Die Seite hat dieselben Bereiche wie der Player (Alben, Künstler, Playlisten, Favoriten, Hörbücher, Podcasts). Dateien oder ganze Ordner hineinziehen, Ordner anlegen, umbenennen, löschen, Titel anhören oder herunterladen.
+- Nach Änderungen liest der Player die Bibliothek von selbst neu ein, sobald die Musik pausiert ist und das Rad 3 s nicht bedient wurde.
+- Einstellungen → „WLAN“ schaltet WLAN an/aus, „WLAN einrichten“ öffnet die Einrichtung erneut (z. B. neuer Router).
+- Code: `netz.cpp`/`netz.h` (WLAN, Webserver), `webseite.h` (Webseiten).

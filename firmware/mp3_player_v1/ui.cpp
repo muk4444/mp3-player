@@ -241,6 +241,19 @@ void drawIcon(IconId id, int x, int y, int s, uint16_t c, uint16_t bg) {
       canvas->fillRoundRect(X(0.05), Y(0.5), X(0.3) - X(0.05), Y(0.95) - Y(0.5), 2, c);
       canvas->fillRoundRect(X(0.7), Y(0.5), X(0.95) - X(0.7), Y(0.95) - Y(0.5), 2, c);
       break;
+    case IC_WIFI: {
+      // drei Boegen ueber einem Punkt
+      int cx = X(0.5), cy = Y(0.88);
+      int R = (int)(s * 0.8f);
+      for (int r = R; r > s * 0.2f; r -= max(3, (int)(s * 0.27f))) {
+        for (int k = 0; k < max(1, t); k++) canvas->drawCircle(cx, cy, r - k, c);
+      }
+      canvas->fillRect(cx - R - 2, cy + 1, 2 * R + 4, R + 2, bg);
+      canvas->fillTriangle(cx, cy, cx - R - 2, cy - R - 2, cx - R - 2, cy, bg);
+      canvas->fillTriangle(cx, cy, cx + R + 2, cy - R - 2, cx + R + 2, cy, bg);
+      canvas->fillCircle(cx, cy - 1, max(1, (int)(s * 0.1f)), c);
+      break;
+    }
     default: break;
   }
 }
